@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { CrearTareaDto } from './dto/crear-tarea.dto.js';
 import { ReemplazarTareaDto } from './dto/reemplazar-tarea.dto.js';
@@ -6,9 +6,12 @@ import { ActualizarTareaDto } from './dto/actualizar-tarea.dto.js';
 
 @Injectable()
 export class TareasService {
+  private readonly logger = new Logger(TareasService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async obtenerTodas(usuarioId: number) {
+    this.logger.log(`Consulta de tareas del usuario ${usuarioId}`);
     return this.prisma.tarea.findMany({
       where: { usuarioId },
       include: { categoria: true },
@@ -27,7 +30,7 @@ export class TareasService {
 
   async crear(datos: CrearTareaDto, usuarioId: number) {
     try {
-      return await this.prisma.tarea.create({
+      const tarea = await this.prisma.tarea.create({
         data: {
           titulo: datos.titulo,
           descripcion: datos.descripcion,
@@ -36,8 +39,11 @@ export class TareasService {
         },
         include: { categoria: true },
       });
+      this.logger.log(`Tarea ${tarea.id} creada por usuario ${usuarioId}`);
+      return tarea;
     } catch (error: unknown) {
       this.manejarErrorDeRelacion(error);
+      this.logger.error(`Error inesperado al crear tarea del usuario ${usuarioId}`);
       throw error;
     }
   }
@@ -85,6 +91,7 @@ export class TareasService {
   async eliminar(id: number, usuarioId: number) {
     const result = await this.prisma.tarea.deleteMany({ where: { id, usuarioId } });
     if (result.count === 0) throw new NotFoundException(`No existe una tarea con id ${id}.`);
+    this.logger.warn(`Tarea ${id} eliminada por usuario ${usuarioId}`);
     return { mensaje: 'Tarea eliminada correctamente.' };
   }
 
