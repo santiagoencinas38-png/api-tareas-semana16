@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Agrupa tareas relacionadas. El nombre es único para evitar categorías duplicadas.
+model Categoria {
+  id        Int      @id @default(autoincrement())
+  nombre    String   @unique @db.VarChar(60)
+  tareas    Tarea[]
+  createdAt DateTime @default(now())
+}
+
+/// Cuenta de usuario. Nunca se devuelve passwordHash desde los endpoints públicos.
+model Usuario {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique @db.VarChar(254)
+  passwordHash String   @db.VarChar(255)
+  createdAt    DateTime @default(now())
+  tareas       Tarea[]
+
+  // Nullable para migrar cuentas existentes; el registro asigna USUARIO.
+  rolId Int?
+  rol   Rol? @relation(fields: [rolId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([rolId])
+}
+
+/// Rol asignable a una cuenta. Cada usuario tiene como máximo un rol.
+model Rol {
+  id          Int      @id @default(autoincrement())
+  nombre      String   @unique @db.VarChar(50)
+  descripcion String?  @db.VarChar(150)
+  createdAt   DateTime @default(now())
+
+  usuarios Usuario[]
+  permisos RolPermiso[]
+}
+
+/// Acción identificada por un código estable, por ejemplo categorias:leer.
+model Permiso {
+  id          Int      @id @default(autoincrement())
+  codigo      String   @unique @db.VarChar(100)
+  descripcion String?  @db.VarChar(150)
+
+  roles RolPermiso[]
+}
+
+/// Tabla intermedia explícita para la relación muchos-a-muchos Rol-Permiso.
+model RolPermiso {
+  rolId     Int
+  permisoId Int
+
+  rol     Rol     @relation(fields: [rolId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  permiso Permiso @relation(fields: [permisoId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([rolId, permisoId])
+  @@index([permisoId])
+}
+
+/// Tarea perteneciente obligatoriamente a un usuario y opcionalmente a una categoría.
+model Tarea {
+  id          Int       @id @default(autoincrement())
+  titulo      String    @db.VarChar(120)
+  descripcion String    @db.VarChar(500)
+  completada  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  categoriaId Int?
+  categoria   Categoria? @relation(fields: [categoriaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  usuarioId Int
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([completada, createdAt])
+  @@index([categoriaId])
+  @@index([usuarioId, id])
+}
